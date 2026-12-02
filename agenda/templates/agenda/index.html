@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agenda Pessoal</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 700px; margin: 30px auto; }
+        input { padding: 6px; margin: 4px 0; }
+        li { margin: 8px 0; }
+        button { margin-left: 6px; }
+        .concluido { color: gray; text-decoration: line-through; }
+        .hoje { font-weight: bold; }
+        #mensagem { color: darkred; }
+        #alerta { background: #fff3cd; border: 1px solid #e0c36a; padding: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Agenda Pessoal</h1>
+
+    <div id="alerta" hidden></div>
+
+    <h2>Novo compromisso</h2>
+    <form id="formulario">
+        <input type="text" id="titulo" placeholder="Título">
+        <input type="text" id="descricao" placeholder="Descrição (opcional)">
+        <input type="date" id="data" aria-label="Data">
+        <input type="time" id="horario" aria-label="Horário">
+        <button type="submit">Cadastrar</button>
+    </form>
+    <p id="mensagem"></p>
+
+    <h2>Compromissos</h2>
+    <ul id="lista"></ul>
+
+    <script>
+        const API = "/api/compromissos/";
+        const lista = document.getElementById("lista");
+        const formulario = document.getElementById("formulario");
+        const mensagem = document.getElementById("mensagem");
+        const caixaAlerta = document.getElementById("alerta");
+
+        let compromissos = [];
+        const jaAvisados = new Set();
+
+        function dataDeHoje() {
+            const agora = new Date();
+            const mes = String(agora.getMonth() + 1).padStart(2, "0");
+            const dia = String(agora.getDate()).padStart(2, "0");
+            return agora.getFullYear() + "-" + mes + "-" + dia;
+        }
+
+        function horaDeAgora() {
+            const agora = new Date();
+            const hora = String(agora.getHours()).padStart(2, "0");
+            const minuto = String(agora.getMinutes()).padStart(2, "0");
+            return hora + ":" + minuto;
+        }
+
+        function formatarData(texto) {
+            const partes = texto.split("-");
+            return partes[2] + "/" + partes[1] + "/" + partes[0];
+        }
+
+        async function carregarCompromissos() {
+            const resposta = await fetch(API);
+            const dados = await resposta.json();
+            compromissos = dados.compromissos;
+
+            const hoje = dataDeHoje();
+            lista.innerHTML = "";
+
+            for (const c of compromissos) {
+                const item = document.createElement("li");
+                item.textContent = formatarData(c.data) + " às " + c.horario
+                    + " - " + c.titulo;
+                if (c.descricao) {
+                    item.textContent += " (" + c.descricao + ")";
+                }
+                if (c.concluido) {
+                    item.textContent += " [concluído]";
+                    item.className = "concluido";
+                } else if (c.data === hoje) {
+                    item.className = "hoje";
+                }
+
+                const botaoConcluir = document.createElement("button");
+                botaoConcluir.textContent = c.concluido ? "Reabrir" : "Concluir";
+                botaoConcluir.onclick = () => alterarConcluido(c);
+
+                const botaoExcluir = document.createElement("button");
+                botaoExcluir.textContent = "Excluir";
+                botaoExcluir.onclick = () => excluirCompromisso(c.id);
+
+                item.append(botaoConcluir, botaoExcluir);
+                lista.appendChild(item);
+            }
+
+            verificarAlertas();
+        }
+
+        function verificarAlertas() {
+            const hoje = dataDeHoje();
+            const agora = horaDeAgora();
+            const deHoje = compromissos.filter(c => c.data === hoje && !c.concluido);
+
+            if (deHoje.length === 0) {
+                caixaAlerta.hidden = true;
+            } else {
+                const resumo = deHoje.map(c => c.horario + " " + c.titulo);
+                caixaAlerta.textContent = "Hoje você tem " + deHoje.length
+                    + " compromisso(s): " + resumo.join(" | ");
+                caixaAlerta.hidden = false;
+            }
+
+            for (const c of deHoje) {
+                if (c.horario <= agora && !jaAvisados.has(c.id)) {
+                    jaAvisados.add(c.id);
+                    alert("Chegou a hora: " + c.titulo + " (" + c.horario + ")");
+                }
+            }
+        }
+
+        formulario.addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+
+            const novoCompromisso = {
+                titulo: document.getElementById("titulo").value,
+                descricao: document.getElementById("descricao").value,
+                data: document.getElementById("data").value,
+                horario: document.getElementById("horario").value,
+            };
+
+            const resposta = await fetch(API, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(novoCompromisso),
+            });
+
+            if (resposta.status === 201) {
+                mensagem.textContent = "";
+                formulario.reset();
+                carregarCompromissos();
+            } else {
+                const dados = await resposta.json();
+                mensagem.textContent = dados.erro;
+            }
+        });
+
+        async function alterarConcluido(compromisso) {
+            await fetch(API + compromisso.id + "/", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ concluido: !compromisso.concluido }),
+            });
+            carregarCompromissos();
+        }
+
+        async function excluirCompromisso(id) {
+            if (!confirm("Excluir este compromisso?")) {
+                return;
+            }
+            await fetch(API + id + "/", { method: "DELETE" });
+            carregarCompromissos();
+        }
+
+        carregarCompromissos();
+        setInterval(verificarAlertas, 15000);
+    </script>
+</body>
+</html>
