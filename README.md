@@ -17,7 +17,7 @@ Depois, acesse http://127.0.0.1:8000/
 Endereço: http://127.0.0.1:8000/admin/
 
 - Usuário: Gustavo
-- Senha: pipusquaqui
+- Senha: pipusquaqui123456789
 
 ## Banco de dados
 
